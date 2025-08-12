@@ -1,9 +1,9 @@
 // app/page.tsx
 "use client";
 
-import { format, addDays, setHours, setMinutes } from "date-fns";
+import { format, addDays, setHours, setMinutes, differenceInMinutes, isToday } from "date-fns";
 import Image from "next/image";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 type Event = {
   title: string;
@@ -27,8 +27,8 @@ const categoryColors: Record<string, string> = {
 };
 
 export default function Page() {
+  const now = new Date();
   const events: Event[] = useMemo(() => {
-    const now = new Date();
     return [
       {
         title: "Sunset Jazz by the River",
@@ -45,9 +45,9 @@ export default function Page() {
       },
       {
         title: "Street Food Fiesta",
-        date: addDays(now, 2),
-        startTime: setMinutes(setHours(addDays(now, 2), 12), 0),
-        endTime: setMinutes(setHours(addDays(now, 2), 20), 0),
+        date: now, // happening today
+        startTime: setMinutes(setHours(now, 12), 0),
+        endTime: setMinutes(setHours(now, 20), 0),
         location: "Place de la Bourse, Bordeaux",
         price: "Free",
         category: "Food",
@@ -71,9 +71,9 @@ export default function Page() {
       },
       {
         title: "Bordeaux Art Market",
-        date: addDays(now, 4),
-        startTime: setMinutes(setHours(addDays(now, 4), 10), 0),
-        endTime: setMinutes(setHours(addDays(now, 4), 18), 0),
+        date: now, // happening today
+        startTime: setMinutes(setHours(now, 10), 0),
+        endTime: setMinutes(setHours(now, 18), 0),
         location: "Darwin Ecosystem, Bordeaux",
         price: "Free",
         category: "Art",
@@ -96,81 +96,106 @@ export default function Page() {
         url: "#",
       },
     ];
-  }, []);
+  }, [now]);
+
+  const [filter, setFilter] = useState<string | null>(null);
+
+  const filteredEvents = filter
+    ? events.filter((e) => e.category === filter)
+    : events;
+
+  const calcProgress = (start: Date, end: Date) => {
+    if (!isToday(start)) return null;
+    const total = differenceInMinutes(end, start);
+    const elapsed = Math.max(0, Math.min(total, differenceInMinutes(now, start)));
+    return Math.round((elapsed / total) * 100);
+  };
 
   return (
     <main className="min-h-screen bg-white text-black">
       {/* Hero */}
       <section className="border-b-4 border-black py-8 px-4 text-center">
-        <h1 className="text-5xl font-extrabold uppercase tracking-tight">
+        <h1 className="text-3xl sm:text-5xl font-extrabold uppercase tracking-tight">
           Bordeaux<span className="px-2 bg-black text-white">.Today</span>
         </h1>
         <p className="mt-2 text-lg font-medium">
-          Bold, loud, and unmissable events in Bordeaux this week.
+          Live right now — bold, loud, and unmissable.
         </p>
       </section>
 
-      {/* Search & Filter */}
-      <section className="max-w-6xl mx-auto px-4 py-6 border-b border-black flex flex-col sm:flex-row gap-4">
-        <input
-          type="text"
-          placeholder="Search events..."
-          className="flex-1 px-4 py-3 text-lg border-2 border-black focus:outline-none focus:border-black"
-        />
-        <select className="px-4 py-3 text-lg border-2 border-black bg-white focus:outline-none focus:border-black">
-          <option>All Categories</option>
-          <option>Music</option>
-          <option>Food</option>
-          <option>Film</option>
-          <option>Art</option>
-        </select>
+      {/* Category Filter */}
+      <section className="max-w-6xl mx-auto px-4 py-4 border-b border-black flex gap-3 flex-wrap">
+        {["All", ...Object.keys(categoryColors)].map((cat) => (
+          <button
+            key={cat}
+            onClick={() => setFilter(cat === "All" ? null : cat)}
+            className={`px-3 py-1 border-2 border-black font-bold uppercase text-sm ${
+              filter === cat || (cat === "All" && filter === null)
+                ? "bg-black text-white"
+                : "bg-white hover:bg-black hover:text-white"
+            }`}
+          >
+            {cat}
+          </button>
+        ))}
       </section>
 
       {/* Events Grid */}
-      <section className="max-w-6xl mx-auto px-4 py-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-        {events.map((event, i) => (
-          <div
-            key={i}
-            className={`border-4 border-black flex flex-col hover:brightness-90 transition-all ${categoryColors[event.category] || "bg-gray-200"}`}
-          >
-            <div className="relative h-56 w-full border-b-4 border-black">
-              <Image
-                src={event.image}
-                alt={event.title}
-                fill
-                style={{ objectFit: "cover" }}
-              />
-            </div>
-            <div className="p-5 flex flex-col flex-1">
-              <div className="flex justify-between items-center mb-2">
-                <span className="bg-black text-white px-2 py-1 text-sm font-bold uppercase">
-                  {event.category}
-                </span>
-                <span className="text-sm font-semibold">
-                  {format(event.date, "EEE, MMM d")}
-                </span>
+      <section className="max-w-6xl mx-auto px-4 py-10 grid gap-8 md:grid-cols-2 lg:grid-cols-3">
+        {filteredEvents.map((event, i) => {
+          const progress = calcProgress(event.startTime, event.endTime);
+          return (
+            <div
+              key={i}
+              className={`border-4 border-black flex flex-col hover:brightness-90 transition-all ${categoryColors[event.category] || "bg-gray-200"}`}
+            >
+              <div className="relative h-72 w-full border-b-4 border-black">
+                <Image
+                  src={event.image}
+                  alt={event.title}
+                  fill
+                  style={{ objectFit: "cover" }}
+                />
+                {progress !== null && (
+                  <div className="absolute bottom-0 left-0 w-full bg-white border-t-2 border-black h-3">
+                    <div
+                      className="h-full bg-black"
+                      style={{ width: `${progress}%` }}
+                    ></div>
+                  </div>
+                )}
               </div>
-              <h2 className="text-2xl font-extrabold leading-tight mb-1">
-                {event.title}
-              </h2>
-              <p className="text-sm font-medium mb-3">{event.location}</p>
-              <p className="text-sm mb-3">
-                {format(event.startTime, "h:mm a")} – {format(event.endTime, "h:mm a")}
-              </p>
-              <p className="text-sm mb-3">{event.description}</p>
-              <p className="text-sm font-semibold">Price: {event.price}</p>
-              <p className="text-xs text-gray-900 mt-auto">
-                Organised by {event.organizer}
-              </p>
-              <a
-                href={event.url}
-                className="mt-3 inline-block text-center bg-black text-white py-2 px-4 font-bold hover:bg-white hover:text-black border-2 border-black transition-colors"
-              >
-                More Info
-              </a>
+              <div className="p-5 flex flex-col flex-1">
+                <div className="flex justify-between items-center mb-2">
+                  <span className="bg-black text-white px-2 py-1 text-sm font-bold uppercase">
+                    {event.category}
+                  </span>
+                  <span className="text-sm font-semibold">
+                    {format(event.date, "EEE, MMM d")}
+                  </span>
+                </div>
+                <h2 className="text-2xl font-extrabold leading-tight mb-1">
+                  {event.title}
+                </h2>
+                <p className="text-sm font-medium mb-3">{event.location}</p>
+                <p className="text-sm mb-3">
+                  {format(event.startTime, "h:mm a")} – {format(event.endTime, "h:mm a")}
+                </p>
+                <p className="text-sm mb-3">{event.description}</p>
+                <p className="text-sm font-semibold">Price: {event.price}</p>
+                <p className="text-xs text-gray-900 mt-auto">
+                  Organised by {event.organizer}
+                </p>
+                <a
+                  href={event.url}
+                  className="mt-3 inline-block text-center bg-black text-white py-2 px-4 font-bold hover:bg-white hover:text-black border-2 border-black transition-colors"
+                >
+                  More Info
+                </a>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </section>
     </main>
   );
